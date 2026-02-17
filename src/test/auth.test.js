@@ -1,37 +1,38 @@
 import dotenv from "dotenv";
 dotenv.config({ path: ".env.test" });
 
-import redisClient from "../config/redis.js";
 import request from "supertest";
 import mongoose from "mongoose";
 import app from "../app.js";
 import { User } from "../models/user.model.js";
+import { connectRedis, closeRedis } from "../config/redis.js";
 import { emailQueue } from "../queues/email.queue.js";
-
 
 describe("Auth API Integration Tests", () => {
 
-  beforeAll(async () => {
-    await mongoose.connect(process.env.MONGO_TEST_URI);
-  });
+  let agent;
 
-  afterAll(async () => {
-    // Close all connections
-    await mongoose.connection.close();
-    await redisClient.quit();
-    await emailQueue.close();
+  beforeAll(async () => {
+    process.env.NODE_ENV = "test";
+    await mongoose.connect(process.env.MONGO_TEST_URI);
+    await connectRedis();
+    agent = request.agent(app);
   });
 
   afterEach(async () => {
     await mongoose.connection.db.dropDatabase();
-    await new Promise(resolve => setTimeout(resolve, 100));
   });
 
+  afterAll(async () => {
+    await mongoose.connection.close();
+    await closeRedis();
+    if (emailQueue) await emailQueue.close();
+  });
 
   describe("POST /api/auth/signup", () => {
 
     it("should register a new user successfully", async () => {
-      const res = await request(app)
+      const res = await agent
         .post("/api/auth/signup")
         .send({
           name: "Test User",
@@ -51,7 +52,7 @@ describe("Auth API Integration Tests", () => {
         password: "password123"
       });
 
-      const res = await request(app)
+      const res = await agent
         .post("/api/auth/signup")
         .send({
           name: "Test",
@@ -64,20 +65,20 @@ describe("Auth API Integration Tests", () => {
 
     it("should fail login with incorrect password", async () => {
 
-    await User.create({
+      await User.create({
         name: "Test",
         email: "logintest@example.com",
         password: "password123",
-    });
+      });
 
-    const res = await request(app)
+      const res = await agent
         .post("/api/auth/login")
         .send({
-        email: "logintest@example.com",
-        password: "wrongpassword",
+          email: "logintest@example.com",
+          password: "wrongpassword",
         });
 
-    expect(res.statusCode).toBe(401);
+      expect(res.statusCode).toBe(401);
     });
 
   });

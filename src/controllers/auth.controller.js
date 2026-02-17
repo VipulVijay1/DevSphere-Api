@@ -91,7 +91,8 @@ export const loginUser = async (req, res, next) => {
     res
       .cookie("token", token, {
         httpOnly: true,
-        secure: true,
+        secure : process.env.NODE_ENV === "production",
+        sameSite: "strict",
       })
       .status(200)
       .json(new ApiResponse(200, null, "Login Successful"));

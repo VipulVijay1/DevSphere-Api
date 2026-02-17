@@ -1,5 +1,5 @@
 import { uploadToMinio } from "../utils/uploadToCloud.js";
-import redisClient from "../config/redis.js";
+import { connectRedis, getRedis } from "../config/redis.js";
 import Post from "../models/post.model.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -34,7 +34,11 @@ export const createPost = async (req, res, next) => {
     await post.save();
 
     // 🔥 Invalidate posts cache
-    await redisClient.del("posts");
+    const redisClient = getRedis();
+    if (redisClient) {
+      await redisClient.del("posts");
+    }
+
 
     // ✅ Success log
     logger.info("Post created", {
@@ -153,7 +157,10 @@ export const updatePost = async (req, res, next) => {
     await post.save();
 
     // 🔥 Invalidate cache
-    await redisClient.del("posts");
+    const redisClient = getRedis();
+    if (redisClient) {
+      await redisClient.del("posts");
+    }
 
     logger.info("Post updated", {
       postId: post._id,
@@ -201,7 +208,10 @@ export const deletePost = async (req, res, next) => {
 
     await post.deleteOne();
 
-    await redisClient.del("posts");
+    const redisClient = getRedis();
+    if (redisClient) {
+      await redisClient.del("posts");
+    }
 
     logger.info("Post deleted", {
       postId: post._id,
@@ -222,58 +232,50 @@ export const deletePost = async (req, res, next) => {
 // ===============================
 // TOGGLE LIKE
 // ===============================
+
+
+
 export const toggleListPost = async (req, res, next) => {
   try {
     const { postId } = req.params;
-    const userId = req.user._id;
+    const userId = req.user._id.toString();
 
     const post = await Post.findById(postId);
+
     if (!post) {
-      logger.warn("Like toggle failed: post not found", {
-        postId,
-        userId,
-      });
-      throw new ApiError(404, "Post not found");
+      return next(new ApiError(404, "Post not found"));
     }
 
-    const isAlreadyLiked = post.likes.includes(userId);
+    const alreadyLiked = post.likes.includes(userId);
 
-    if (isAlreadyLiked) {
-      await Post.updateOne({ _id: postId }, { $pull: { likes: userId } });
-      await redisClient.zIncrBy("trending_posts", -1, postId);
-
-      logger.info("Post unliked", {
-        postId,
-        userId,
-      });
+    if (alreadyLiked) {
+      post.likes.pull(userId);
     } else {
-      await Post.updateOne({ _id: postId }, { $addToSet: { likes: userId } });
-      await redisClient.zIncrBy("trending_posts", 1, postId);
-
-      logger.info("Post liked", {
-        postId,
-        userId,
-      });
+      post.likes.push(userId);
     }
 
-    await redisClient.del("posts");
+    await post.save();
 
-    return res.status(200).json(
-      new ApiResponse(
-        200,
-        { isLiked: !isAlreadyLiked },
-        "Post like status updated"
-      )
-    );
-  } catch (error) {
-    logger.error("Post like toggle failed", {
-      postId: req.params.postId,
-      userId: req.user?._id,
-      error: error.message,
+    // 🔥 SAFE REDIS
+    const redisClient = getRedis();
+    if (redisClient) {
+      const scoreChange = alreadyLiked ? -1 : 1;
+      await redisClient.zIncrBy("trending_posts", scoreChange, postId);
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        isLiked: !alreadyLiked,
+      },
+      message: "Post like status updated"
     });
+
+  } catch (error) {
     next(error);
   }
 };
+
 
 
 

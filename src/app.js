@@ -1,4 +1,5 @@
 import express from "express";
+import cookieParser from "cookie-parser";
 import { apiLimiter, authLimiter } from "./middlewares/rateLimit.js";
 import helmet from "helmet";
 import cors from "cors";
@@ -15,6 +16,7 @@ const app = express();
 // GLOBAL SECURITY MIDDLEWARE
 // ===============================
 
+
 // Adds security headers (XSS, clickjacking, MIME sniffing, etc.)
 app.use(helmet());
 
@@ -26,6 +28,8 @@ app.use(cors({
 
 // Limit request body size (DoS protection)
 app.use(express.json({ limit: "10kb" }));
+
+app.use(cookieParser());
 
 // Rate Limiter - Apply to all routes
 if (process.env.NODE_ENV !== "test") {

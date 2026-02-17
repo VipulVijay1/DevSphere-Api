@@ -1,11 +1,33 @@
 import { createClient } from "redis";
 
-const redisClient = createClient({
-  url: "redis://localhost:6379",
-});
+let redisClient;
 
-redisClient.on("error", (err) => console.log("Redis Error", err));
+export const connectRedis = async () => {
+  if (!redisClient) {
+    redisClient = createClient({
+      url: process.env.REDIS_URL || "redis://localhost:6379",
+    });
 
-await redisClient.connect();
+    redisClient.on("error", (err) => {
+      console.error("Redis Error:", err);
+    });
 
-export default redisClient;
+    await redisClient.connect();
+  }
+
+  return redisClient;
+};
+
+export const getRedis = () => {
+  if (!redisClient) {
+    throw new Error("Redis not initialized. Call connectRedis() first.");
+  }
+  return redisClient;
+};
+
+export const closeRedis = async () => {
+  if (redisClient) {
+    await redisClient.quit();
+    redisClient = null;
+  }
+};
