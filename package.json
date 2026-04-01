@@ -13,7 +13,22 @@
     "test:watch": "node --experimental-vm-modules node_modules/jest/bin/jest.js --watch",
     "test:coverage": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",
     "test:verbose": "node --experimental-vm-modules node_modules/jest/bin/jest.js --verbose",
-    "test:file": "node --experimental-vm-modules node_modules/jest/bin/jest.js"
+    "test:file": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "test:serial": "npm test -- --runInBand",
+    "test:debug": "npm test -- --runInBand --detectOpenHandles",
+    "test:post": "npm test -- src/test/post.test.js",
+    "test:auth": "npm test -- src/test/auth.test.js",
+
+    "worker": "node src/workers/email.worker.js",
+
+    "docker:build": "docker build -t devsphere-api .",
+    "docker:run": "docker run -p 5000:5000 devsphere-api",
+
+    "compose:up": "docker-compose up --build",
+    "compose:down": "docker-compose down",
+
+    "lint": "echo \"Add ESLint later\"",
+    "format": "echo \"Add Prettier later\""
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.981.0",

@@ -137,6 +137,81 @@ describe("Post API Integration Tests", () => {
     expect(postInDb.title).toBe("Original Title");
   });
 
+  it("should toggle like correctly", async () => {
+
+  const agent = request.agent(app);
+
+  // signup + login
+  await agent.post("/api/auth/signup").send({
+    name: "Like User",
+    email: "likeuser@example.com",
+    password: "password123"
+  });
+
+  await agent.post("/api/auth/login").send({
+    email: "likeuser@example.com",
+    password: "password123"
+  });
+
+  // create post
+  const createRes = await agent.post("/api/posts").send({
+    title: "Trending Post",
+    content: "Trending content"
+  });
+
+  const postId = createRes.body.data._id;
+
+  // 🔹 FIRST LIKE
+  const firstLikeRes = await agent.post(`/api/posts/${postId}/like`);
+
+  expect(firstLikeRes.statusCode).toBe(200);
+  expect(firstLikeRes.body.data.isLiked).toBe(true);
+
+  // 🔹 SECOND LIKE (UNLIKE)
+  const secondLikeRes = await agent.post(`/api/posts/${postId}/like`);
+
+  expect(secondLikeRes.statusCode).toBe(200);
+  expect(secondLikeRes.body.data.isLiked).toBe(false);
+
+  });
+
+  it("should handle concurrent likes correctly", async () => {
+
+  const agent = request.agent(app);
+
+  // signup + login
+  await agent.post("/api/auth/signup").send({
+    name: "Concurrent User",
+    email: "concurrent@example.com",
+    password: "password123"
+  });
+
+  await agent.post("/api/auth/login").send({
+    email: "concurrent@example.com",
+    password: "password123"
+  });
+
+  // create post
+  const createRes = await agent.post("/api/posts").send({
+    title: "Race Post",
+    content: "Race content"
+  });
+
+  const postId = createRes.body.data._id;
+
+  // 🔥 concurrent likes
+  await Promise.all([
+    agent.post(`/api/posts/${postId}/like`),
+    agent.post(`/api/posts/${postId}/like`),
+    agent.post(`/api/posts/${postId}/like`)
+  ]);
+
+  // check DB
+  const post = await Post.findById(postId);
+
+  expect(post.likes.length).toBeLessThanOrEqual(1);
+});
+
   it("should toggle like and update Redis trending score", async () => {
 
     const agent = request.agent(app);
